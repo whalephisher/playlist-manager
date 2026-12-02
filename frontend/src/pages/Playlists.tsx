@@ -63,7 +63,7 @@ export function Playlists() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Button onClick={() => navigate("review")}>Matching rules</Button>
+          <Button onClick={() => navigate("dashboard")}>Matching rules</Button>
           <Button onClick={() => load(true)} disabled={refreshing || scanning}>
             {refreshing ? <Spinner /> : <Icon name="refresh" />} Refresh list
           </Button>

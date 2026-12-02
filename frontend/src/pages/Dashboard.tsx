@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import { api } from "../api";
+import { SensitivityPanel } from "../components/SensitivityPanel";
 import { Artwork, Button, Card, Icon, Spinner } from "../components/ui";
 import { formatTimestamp, relativeTime } from "../format";
 import { useApp } from "../state";
-import type { Dashboard as DashboardData } from "../types";
+import type { Dashboard as DashboardData, MatchSettings } from "../types";
 
 function Stat({ label, value, hint, tone }: { label: string; value: string | number; hint?: string; tone?: string }) {
   return (
@@ -16,17 +17,22 @@ function Stat({ label, value, hint, tone }: { label: string; value: string | num
 }
 
 export function Dashboard() {
-  const { auth, isDemo, startScan, scanJob, navigate, dataVersion, bumpData, setError } = useApp();
+  const { auth, isDemo, startScan, scanJob, navigate, dataVersion, bumpData, setError, clearSelection } = useApp();
   const [data, setData] = useState<DashboardData | null>(null);
+  const [settings, setSettings] = useState<MatchSettings | null>(null);
+  const [savingSettings, setSavingSettings] = useState(false);
+  const [showRules, setShowRules] = useState(true);
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
-        // Make sure the playlist list exists before showing counts.
         await api.playlists();
-        const d = await api.dashboard();
-        if (!cancelled) setData(d);
+        const [d, s] = await Promise.all([api.dashboard(), api.getSettings()]);
+        if (!cancelled) {
+          setData(d);
+          setSettings(s);
+        }
       } catch (e) {
         if (!cancelled) setError((e as Error).message);
       }
@@ -35,6 +41,19 @@ export function Dashboard() {
       cancelled = true;
     };
   }, [dataVersion, setError]);
+
+  const saveSettings = async (next: MatchSettings) => {
+    setSavingSettings(true);
+    try {
+      setSettings(await api.saveSettings(next));
+      clearSelection();
+      bumpData();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setSavingSettings(false);
+    }
+  };
 
   const scanning = scanJob?.status === "running";
   const s = data?.stats;
@@ -55,7 +74,7 @@ export function Dashboard() {
             </p>
           </div>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           {isDemo && (
             <Button
               onClick={async () => {
@@ -67,11 +86,28 @@ export function Dashboard() {
               <Icon name="undo" /> Reset demo data
             </Button>
           )}
+          <Button variant={showRules ? "primary" : "secondary"} onClick={() => setShowRules((v) => !v)}>
+            <Icon name="sliders" /> Matching rules
+          </Button>
           <Button variant="primary" disabled={scanning} onClick={() => startScan(null)}>
             <Icon name="refresh" /> Scan all playlists
           </Button>
         </div>
       </div>
+
+      {showRules && settings && (
+        <SensitivityPanel
+          settings={settings}
+          busy={savingSettings}
+          saveLabel={data?.stats ? "Save & re-analyze" : "Save matching rules"}
+          description="Set these before Scan all so you know what will count as a duplicate versus an alternate version (Live, Acoustic, remix, etc.)."
+          onSave={saveSettings}
+          onResetIgnored={async () => {
+            await api.resetIgnored();
+            bumpData();
+          }}
+        />
+      )}
 
       {!data ? (
         <div className="py-10 text-center"><Spinner /></div>
@@ -97,7 +133,7 @@ export function Dashboard() {
               <div className="text-sm text-zinc-300">
                 {s.exact_duplicates + s.likely_duplicates > 0
                   ? `${s.exact_duplicates + s.likely_duplicates} tracks look like duplicates inside playlists, and ${s.cross_playlist_groups} songs appear in more than one playlist.`
-                  : "No duplicates found inside playlists with the current sensitivity."}
+                  : "No duplicates found inside playlists with the current matching rules. Live/Acoustic pairs show under Alternate versions unless you opt them in under Matching rules."}
                 <div className="mt-1 text-xs text-muted">
                   Analysis compared {s.candidate_pairs.toLocaleString()} candidate pairs in {Math.round(s.elapsed_ms)} ms
                   {s.api_requests !== undefined && ` · ${s.api_requests} Spotify API requests in the last scan`}.
@@ -107,7 +143,7 @@ export function Dashboard() {
             </Card>
           ) : (
             <Card className="p-5 text-sm text-zinc-300">
-              No scan yet. Scan all playlists here, or pick specific ones on the{" "}
+              Set matching rules above, then scan. Or pick specific playlists on the{" "}
               <button className="text-accent underline" onClick={() => navigate("playlists")}>Playlists</button> page.
             </Card>
           )}

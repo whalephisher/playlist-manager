@@ -208,6 +208,11 @@ def test_browse_unscanned_playlist_and_reorder_preserves_occurrences(demo):
     assert response.status_code == 200
     before = response.json()
     assert before["items"]
+    assert before.get("from_cache") is False
+    cached = demo.get(path + "/items").json()
+    assert cached.get("from_cache") is True
+    assert cached["snapshot_id"] == before["snapshot_id"]
+    assert len(cached["items"]) == len(before["items"])
     last = len(before["items"]) - 1
     response = demo.post(path + "/reorder", json={"source": 0, "destination": last,
                                                "snapshot_id": before["snapshot_id"]})
@@ -223,6 +228,30 @@ def test_browse_unscanned_playlist_and_reorder_preserves_occurrences(demo):
                                                 "snapshot_id": after["snapshot_id"]})
     assert restored.status_code == 200
     assert restored.json()["items"] == before["items"]
+
+
+def test_browse_save_order_and_delete(demo):
+    demo.get("/api/playlists")
+    path = "/api/playlists/demoLateNightDrive"
+    before = demo.get(path + "/items").json()
+    n = len(before["items"])
+    assert n >= 3
+    reversed_order = list(range(n - 1, -1, -1))
+    saved = demo.put(path + "/order", json={"order": reversed_order, "snapshot_id": before["snapshot_id"]})
+    assert saved.status_code == 200, saved.text
+    after = saved.json()
+    assert [r["track"]["uri"] for r in after["items"]] == [before["items"][i]["track"]["uri"] for i in reversed_order]
+    bad = demo.put(path + "/order", json={"order": [0, 0, 1], "snapshot_id": after["snapshot_id"]})
+    assert bad.status_code == 400
+    preview = demo.post(path + "/items/delete", json={
+        "positions": [0], "snapshot_id": after["snapshot_id"], "confirm": False,
+    }).json()
+    assert preview["total_removals"] == 1 and not preview["has_errors"]
+    deleted = demo.post(path + "/items/delete", json={
+        "positions": [0], "snapshot_id": after["snapshot_id"], "confirm": True,
+    })
+    assert deleted.status_code == 200, deleted.text
+    assert len(deleted.json()["items"]) == n - 1
 
 
 def test_browse_and_reorder_access_and_bounds(demo):
