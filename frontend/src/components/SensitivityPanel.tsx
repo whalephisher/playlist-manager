@@ -32,11 +32,13 @@ function Slider({ label, hint, value, min, max, step = 1, unit = "", onChange }:
   );
 }
 
-export function SensitivityPanel({ settings, onSave, onResetIgnored, busy }: {
+export function SensitivityPanel({ settings, onSave, onResetIgnored, busy, saveLabel, description }: {
   settings: MatchSettings;
   onSave: (s: MatchSettings) => void;
   onResetIgnored: () => void;
   busy: boolean;
+  saveLabel?: string;
+  description?: string;
 }) {
   const [draft, setDraft] = useState(settings);
   useEffect(() => setDraft(settings), [settings]);
@@ -47,8 +49,10 @@ export function SensitivityPanel({ settings, onSave, onResetIgnored, busy }: {
     <Card className="p-5">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-sm font-semibold">Matching sensitivity</h2>
-          <p className="text-xs text-muted">Re-analysis runs locally on cached data; no Spotify requests needed.</p>
+          <h2 className="text-sm font-semibold">Matching rules</h2>
+          <p className="text-xs text-muted">
+            {description ?? "Choose what counts as a duplicate before you scan. Re-analysis runs locally on cached data."}
+          </p>
         </div>
         <div className="flex gap-1">
           {Object.entries(PRESETS).map(([name, p]) => (
@@ -101,7 +105,9 @@ export function SensitivityPanel({ settings, onSave, onResetIgnored, busy }: {
         <Button size="sm" variant="ghost" onClick={onResetIgnored}>Restore ignored matches</Button>
         <div className="flex gap-2">
           <Button size="sm" variant="ghost" disabled={!dirty} onClick={() => setDraft(settings)}>Discard</Button>
-          <Button size="sm" variant="primary" disabled={!dirty || busy} onClick={() => onSave(draft)}>Apply & re-analyze</Button>
+          <Button size="sm" variant="primary" disabled={!dirty || busy} onClick={() => onSave(draft)}>
+            {saveLabel ?? "Apply & re-analyze"}
+          </Button>
         </div>
       </div>
     </Card>

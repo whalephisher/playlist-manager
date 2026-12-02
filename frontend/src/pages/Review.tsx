@@ -155,11 +155,20 @@ export function Review() {
     return (
       <div className="space-y-4">
         <EmptyState title="Nothing to review yet">
-          Choose your matching rules below, then scan your playlists.{" "}
+          Set matching rules on the{" "}
+          <button className="text-accent underline" onClick={() => navigate("dashboard")}>Dashboard</button>
+          , then scan your playlists.{" "}
           <button className="text-accent underline" onClick={() => navigate("playlists")}>Go to playlists</button>
         </EmptyState>
-        {analysis && <SensitivityPanel settings={analysis.settings} busy={savingSettings} onSave={saveSettings}
-          onResetIgnored={async () => { await api.resetIgnored(); await load(); }} />}
+        {analysis && (
+          <SensitivityPanel
+            settings={analysis.settings}
+            busy={savingSettings}
+            onSave={saveSettings}
+            description="You can also edit these on the Dashboard before scanning."
+            onResetIgnored={async () => { await api.resetIgnored(); await load(); }}
+          />
+        )}
       </div>
     );
   }
@@ -184,6 +193,7 @@ export function Review() {
           settings={analysis.settings}
           busy={savingSettings}
           onSave={saveSettings}
+          description="Tweaks re-run locally on cached scan data. Prefer setting rules on the Dashboard before a new scan."
           onResetIgnored={async () => {
             await api.resetIgnored();
             await load();

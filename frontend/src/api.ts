@@ -65,9 +65,25 @@ export const api = {
   dashboard: () => request<Dashboard>("GET", "/api/dashboard"),
   playlists: (refresh = false) =>
     request<{ playlists: Playlist[] }>("GET", `/api/playlists${refresh ? "?refresh=true" : ""}`),
-  playlistItems: (id: string) => request<PlaylistContents>("GET", `/api/playlists/${encodeURIComponent(id)}/items`),
+  playlistItems: (id: string, refresh = false) =>
+    request<PlaylistContents>(
+      "GET",
+      `/api/playlists/${encodeURIComponent(id)}/items${refresh ? "?refresh=true" : ""}`,
+    ),
   reorderItem: (id: string, source: number, destination: number, snapshot_id: string) =>
     request<PlaylistContents>("POST", `/api/playlists/${encodeURIComponent(id)}/reorder`, { source, destination, snapshot_id }),
+  savePlaylistOrder: (id: string, order: number[], snapshot_id: string) =>
+    request<PlaylistContents>("PUT", `/api/playlists/${encodeURIComponent(id)}/order`, { order, snapshot_id }),
+  deletePlaylistItems: (id: string, positions: number[], snapshot_id: string, confirm = false) =>
+    request<PlaylistContents & {
+      plan_id?: string;
+      total_removals?: number;
+      has_errors?: boolean;
+      playlists?: CleanupPreview["playlists"];
+      cleanup?: CleanupResult;
+      preview?: CleanupPreview;
+    }>("POST", `/api/playlists/${encodeURIComponent(id)}/items/delete`, { positions, snapshot_id, confirm }),
+  getSettings: () => request<MatchSettings>("GET", "/api/settings"),
   startScan: (playlist_ids: string[] | null, force = false) =>
     request<ScanJob>("POST", "/api/scan", { playlist_ids, force }),
   activeScan: () => request<{ job: ScanJob | null }>("GET", "/api/scan/active"),

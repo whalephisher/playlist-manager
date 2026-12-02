@@ -256,7 +256,9 @@ export interface RestorePreview {
 
 export interface PlaylistTrack {
   position: number;
+  uri: string | null;
   added_at: string | null;
+  is_local?: boolean;
   track: {
     name: string;
     artists: { name: string }[];
@@ -266,9 +268,11 @@ export interface PlaylistTrack {
     is_local: boolean;
     is_playable: boolean | null;
     external_url: string | null;
+    uri?: string | null;
   };
 }
 export interface PlaylistContents {
   items: PlaylistTrack[];
   snapshot_id: string;
+  from_cache?: boolean;
 }
