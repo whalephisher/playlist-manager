@@ -3,6 +3,9 @@
 .env.*
 !.env.example
 
+# Local-only working context (not for remote)
+.local/
+
 # Local data (SQLite cache, tokens, backups)
 data/
 *.db
