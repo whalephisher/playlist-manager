@@ -1,5 +1,7 @@
 # Playlist Manager
 
+[![CI](https://github.com/whalephisher/playlist-manager/actions/workflows/ci.yml/badge.svg)](https://github.com/whalephisher/playlist-manager/actions/workflows/ci.yml)
+
 Local web app for finding and cleaning up duplicate tracks in your Spotify playlists. Runs on your machine, talks to the official Spotify Web API, and uses no paid or external AI services.
 
 **Requirements:** macOS (or any machine with Python 3.10+ and Node.js 20.19+ / 22.12+). A Spotify account. For a development-mode Spotify app, the app owner needs **Spotify Premium**.
