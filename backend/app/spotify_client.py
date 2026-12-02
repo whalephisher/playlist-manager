@@ -71,6 +71,7 @@ class SpotifyClient:
         path_or_url: str,
         params: dict[str, Any] | None = None,
         json: Any = None,
+        retry_safe: bool = True,
     ) -> Any:
         url = path_or_url if path_or_url.startswith("http") else f"{self._base_url}{path_or_url}"
         refreshed = False
@@ -87,7 +88,7 @@ class SpotifyClient:
                     headers={"Authorization": f"Bearer {token}"},
                 )
             except httpx.TransportError as exc:
-                if attempt >= self._max_retries:
+                if not retry_safe or attempt >= self._max_retries:
                     raise SpotifyAPIError(0, f"Network error: {exc}") from exc
                 self._sleep(min(2**attempt, 8))
                 attempt += 1
@@ -109,7 +110,7 @@ class SpotifyClient:
                 attempt += 1
                 continue
 
-            if resp.status_code in (500, 502, 503, 504) and attempt < self._max_retries:
+            if retry_safe and resp.status_code in (500, 502, 503, 504) and attempt < self._max_retries:
                 self._sleep(min(2**attempt, 8))
                 attempt += 1
                 continue
@@ -192,6 +193,14 @@ class SpotifyClient:
             resp = self.request("POST", f"/playlists/{playlist_id}/items", json=body)
             snapshot = (resp or {}).get("snapshot_id", snapshot)
         return snapshot
+
+    def reorder_item(self, playlist_id: str, source: int, destination: int, snapshot_id: str) -> str:
+        response = self.request("PUT", f"/playlists/{playlist_id}/items", json={
+            "range_start": source, "range_length": 1,
+            "insert_before": destination + 1 if destination > source else destination,
+            "snapshot_id": snapshot_id,
+        }, retry_safe=False)
+        return response["snapshot_id"]
 
     def replace_items(self, playlist_id: str, uris: list[str]) -> str | None:
         resp = self.request("PUT", f"/playlists/{playlist_id}/items", json={"uris": uris[:WRITE_CHUNK]})

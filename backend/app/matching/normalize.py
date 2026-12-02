@@ -26,7 +26,7 @@ EDITION_LABELS = {
 VARIANT_LABELS = {
     "live", "acoustic", "radio_edit", "edit", "extended", "instrumental", "remix",
     "sped_up", "slowed", "re_recording", "cover", "demo", "acapella", "karaoke",
-    "orchestral", "piano", "reprise", "other_version",
+    "orchestral", "piano", "reprise", "other_version", "custom_version",
 }
 
 LABEL_NAMES = {
@@ -37,7 +37,7 @@ LABEL_NAMES = {
     "edit": "Edit", "extended": "Extended", "instrumental": "Instrumental", "remix": "Remix",
     "sped_up": "Sped-up", "slowed": "Slowed", "re_recording": "Re-recorded", "cover": "Cover",
     "demo": "Demo", "acapella": "A cappella", "karaoke": "Karaoke", "orchestral": "Orchestral",
-    "piano": "Piano", "reprise": "Reprise", "other_version": "Alternate",
+    "piano": "Piano", "reprise": "Reprise", "other_version": "Alternate", "custom_version": "Custom version",
 }
 
 # Ordered: specific patterns first. Applied to accent-stripped lowercase text.
@@ -180,7 +180,7 @@ class TitleInfo:
 
 
 @lru_cache(maxsize=50_000)
-def parse_title(title: str) -> TitleInfo:
+def parse_title(title: str, custom_phrases: tuple[str, ...] = ()) -> TitleInfo:
     original = title or ""
     working = unicodedata.normalize("NFKC", original).strip()
     labels: set[str] = set()
@@ -198,6 +198,9 @@ def parse_title(title: str) -> TitleInfo:
             featured.extend(split_artist_names(m.group(2)))
             return True
         found = detect_labels(seg)
+        normalized = normalize_text(seg)
+        if any(f" {normalize_text(phrase)} " in f" {normalized} " for phrase in custom_phrases):
+            found.add("custom_version")
         if found:
             labels.update(found)
             details.append(seg)

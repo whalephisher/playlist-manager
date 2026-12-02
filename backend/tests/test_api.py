@@ -199,3 +199,50 @@ def test_login_without_client_id_redirects_with_error():
     c = TestClient(app, base_url="http://127.0.0.1:8000", follow_redirects=False)
     r = c.get("/api/auth/login")
     assert "auth_error" in r.headers["location"]
+
+
+def test_browse_unscanned_playlist_and_reorder_preserves_occurrences(demo):
+    demo.get("/api/playlists")
+    path = "/api/playlists/demoLateNightDrive"
+    response = demo.get(path + "/items")
+    assert response.status_code == 200
+    before = response.json()
+    assert before["items"]
+    last = len(before["items"]) - 1
+    response = demo.post(path + "/reorder", json={"source": 0, "destination": last,
+                                               "snapshot_id": before["snapshot_id"]})
+    assert response.status_code == 200, response.text
+    after = response.json()
+    expected = before["items"][1:] + before["items"][:1]
+    assert [(r["track"], r["added_at"]) for r in after["items"]] == [(r["track"], r["added_at"]) for r in expected]
+    assert [r["position"] for r in after["items"]] == list(range(last + 1))
+    stale = demo.post(path + "/reorder", json={"source": 0, "destination": 1,
+                                             "snapshot_id": before["snapshot_id"]})
+    assert stale.status_code == 409
+    restored = demo.post(path + "/reorder", json={"source": last, "destination": 0,
+                                                "snapshot_id": after["snapshot_id"]})
+    assert restored.status_code == 200
+    assert restored.json()["items"] == before["items"]
+
+
+def test_browse_and_reorder_access_and_bounds(demo):
+    demo.get("/api/playlists")
+    assert demo.get("/api/playlists/unknown/items").status_code == 404
+    assert demo.get("/api/playlists/demoFollowedEditor/items").status_code == 403
+    body = {"source": 0, "destination": 1, "snapshot_id": "snapshot"}
+    assert demo.post("/api/playlists/demoFollowedEditor/reorder", json=body).status_code == 403
+    path = "/api/playlists/demoLateNightDrive"
+    current = demo.get(path + "/items").json()
+    body["snapshot_id"] = current["snapshot_id"]
+    body["destination"] = len(current["items"])
+    assert demo.post(path + "/reorder", json=body).status_code == 400
+    body["destination"] = -1
+    assert demo.post(path + "/reorder", json=body).status_code == 422
+
+
+def test_version_settings_round_trip(demo):
+    settings = {"duplicate_versions": ["acoustic"], "custom_version_phrases": ["Campfire take"]}
+    assert demo.put("/api/settings", json=settings).status_code == 200
+    stored = demo.get("/api/settings").json()
+    assert all(stored[k] == v for k, v in settings.items())
+    assert demo.put("/api/settings", json={"custom_version_phrases": "oops"}).status_code == 422

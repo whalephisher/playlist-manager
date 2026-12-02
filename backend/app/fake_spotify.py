@@ -192,6 +192,16 @@ class FakeSpotify:
         return self._json(201, {"snapshot_id": self._snapshot(p["id"])})
 
     def _replace(self, p: dict[str, Any], body: dict[str, Any]) -> httpx.Response:
+        if "range_start" in body:
+            if body.get("snapshot_id") != self._snapshot(p["id"]):
+                return self._error(400, "Snapshot mismatch")
+            start, before = body["range_start"], body["insert_before"]
+            if not 0 <= start < len(p["rows"]) or not 0 <= before <= len(p["rows"]):
+                return self._error(400, "Index out of bounds")
+            row = p["rows"].pop(start)
+            p["rows"].insert(before - 1 if before > start else before, row)
+            self._bump(p["id"])
+            return self._json(200, {"snapshot_id": self._snapshot(p["id"])})
         uris = body.get("uris")
         if not isinstance(uris, list) or len(uris) > 100:
             return self._error(400, "Too many uris")

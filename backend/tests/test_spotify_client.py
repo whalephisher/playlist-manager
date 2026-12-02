@@ -212,3 +212,16 @@ def test_parse_episode():
     t, _ = parse_playlist_item({"item": {"id": "e1", "uri": "spotify:episode:e1", "name": "Ep", "type": "episode",
                                          "show": {"name": "Show"}, "duration_ms": 5000}})
     assert t.item_type == "episode" and t.primary_artist == "Show"
+
+
+def test_reorder_does_not_retry_ambiguous_server_failure():
+    calls = []
+    def transport(request):
+        calls.append(request)
+        return httpx.Response(502, json={"error": {"message": "Upstream error"}})
+    client = SpotifyClient(lambda _: "token", transport=httpx.MockTransport(transport))
+    with pytest.raises(SpotifyAPIError):
+        client.reorder_item("playlist", 0, 9, "snapshot")
+    assert len(calls) == 1
+    assert json.loads(calls[0].content) == {"range_start": 0, "range_length": 1,
+                                          "insert_before": 10, "snapshot_id": "snapshot"}

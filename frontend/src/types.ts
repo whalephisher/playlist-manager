@@ -84,6 +84,8 @@ export interface MatchSettings {
   cross_artist_title_threshold: number;
   remaster_is_duplicate: boolean;
   include_cross_artist: boolean;
+  duplicate_versions: string[];
+  custom_version_phrases: string[];
 }
 
 export interface Analysis {
@@ -250,4 +252,23 @@ export interface RestorePreview {
   skipped: SlimItem[];
   description: string;
   warnings: string[];
+}
+
+export interface PlaylistTrack {
+  position: number;
+  added_at: string | null;
+  track: {
+    name: string;
+    artists: { name: string }[];
+    album_name: string | null;
+    album_image: string | null;
+    duration_ms: number | null;
+    is_local: boolean;
+    is_playable: boolean | null;
+    external_url: string | null;
+  };
+}
+export interface PlaylistContents {
+  items: PlaylistTrack[];
+  snapshot_id: string;
 }

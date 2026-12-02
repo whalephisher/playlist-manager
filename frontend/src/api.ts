@@ -8,6 +8,7 @@ import type {
   Dashboard,
   MatchSettings,
   Playlist,
+  PlaylistContents,
   Removal,
   RestorePreview,
   ScanJob,
@@ -64,6 +65,9 @@ export const api = {
   dashboard: () => request<Dashboard>("GET", "/api/dashboard"),
   playlists: (refresh = false) =>
     request<{ playlists: Playlist[] }>("GET", `/api/playlists${refresh ? "?refresh=true" : ""}`),
+  playlistItems: (id: string) => request<PlaylistContents>("GET", `/api/playlists/${encodeURIComponent(id)}/items`),
+  reorderItem: (id: string, source: number, destination: number, snapshot_id: string) =>
+    request<PlaylistContents>("POST", `/api/playlists/${encodeURIComponent(id)}/reorder`, { source, destination, snapshot_id }),
   startScan: (playlist_ids: string[] | null, force = false) =>
     request<ScanJob>("POST", "/api/scan", { playlist_ids, force }),
   activeScan: () => request<{ job: ScanJob | null }>("GET", "/api/scan/active"),

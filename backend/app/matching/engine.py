@@ -206,7 +206,7 @@ def analyze(
 
     keys = list(tracks)
     index_of = {k: i for i, k in enumerate(keys)}
-    prepared_all = [Prepared.from_track(tracks[k]) for k in keys]
+    prepared_all = [Prepared.from_track(tracks[k], settings) for k in keys]
     fuzzy_idx = [i for i, p in enumerate(prepared_all) if p.track.item_type == "track"]
     fuzzy_prepared = [prepared_all[i] for i in fuzzy_idx]
 

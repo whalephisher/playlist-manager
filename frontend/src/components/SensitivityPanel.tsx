@@ -2,6 +2,14 @@ import { useEffect, useState } from "react";
 import type { MatchSettings } from "../types";
 import { Button, Card } from "./ui";
 
+const VERSIONS: Record<string, string> = {
+  acoustic: "Acoustic / unplugged / stripped", live: "Live", radio_edit: "Radio edit", edit: "Edit",
+  extended: "Extended", instrumental: "Instrumental", remix: "Remix", sped_up: "Sped-up",
+  slowed: "Slowed / reverb", re_recording: "Re-recorded", cover: "Cover", demo: "Demo",
+  acapella: "A cappella", karaoke: "Karaoke", orchestral: "Orchestral", piano: "Piano",
+  reprise: "Reprise", other_version: "Other version", custom_version: "Custom phrases below",
+};
+
 const PRESETS: Record<string, Partial<MatchSettings>> = {
   Strict: { title_threshold: 93, artist_threshold: 92, duration_tolerance_s: 1, min_score: 70, cross_artist_title_threshold: 100 },
   Balanced: { title_threshold: 85, artist_threshold: 85, duration_tolerance_s: 3, min_score: 50, cross_artist_title_threshold: 95 },
@@ -69,6 +77,25 @@ export function SensitivityPanel({ settings, onSave, onResetIgnored, busy }: {
             <span>Look for same-title songs by other artists<div className="text-[11px] text-muted">Possible covers; generic titles are always excluded</div></span>
           </label>
         </div>
+      </div>
+      <div className="mt-5 space-y-3 border-t border-line pt-4">
+        <h3 className="text-sm font-semibold">Which versions count as duplicates?</h3>
+        <p className="text-xs text-muted">By default these are alternate versions. Select versions to include as likely duplicates when the song title and artist match, even when durations differ. Review them before removing anything.</p>
+        <div className="grid gap-2 text-sm sm:grid-cols-2 lg:grid-cols-3">
+          {Object.entries(VERSIONS).map(([key, label]) => (
+            <label key={key} className="flex items-center gap-2">
+              <input type="checkbox" checked={draft.duplicate_versions.includes(key)} onChange={(e) =>
+                set("duplicate_versions", e.target.checked ? [...draft.duplicate_versions, key] : draft.duplicate_versions.filter((v) => v !== key))} />
+              {label}
+            </label>
+          ))}
+        </div>
+        <label className="block text-sm">Additional version phrases (one per line)
+          <textarea className="mt-2 block min-h-24 w-full rounded-lg bg-raised p-3 ring-1 ring-line" maxLength={4050}
+            value={draft.custom_version_phrases.join("\n")} placeholder={"Coffeehouse session\nCampfire take"}
+            onChange={(e) => set("custom_version_phrases", e.target.value.split("\n"))} />
+        </label>
+        <p className="text-xs text-muted">Adds to the built-in labels. Phrases match within parentheses, brackets, or after a spaced dash, such as “Song - Campfire take”. Up to 50 phrases, 80 characters each. Select “Custom phrases below” to count them as duplicates.</p>
       </div>
       <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-4">
         <Button size="sm" variant="ghost" onClick={onResetIgnored}>Restore ignored matches</Button>

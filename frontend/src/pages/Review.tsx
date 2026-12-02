@@ -132,6 +132,8 @@ export function Review() {
     setSavingSettings(true);
     try {
       await api.saveSettings(s);
+      clearSelection();
+      bumpData();
       await load();
     } catch (e) {
       setError((e as Error).message);
@@ -151,10 +153,14 @@ export function Review() {
   if (loading) return <div className="py-16 text-center"><Spinner /></div>;
   if (!analysis?.available) {
     return (
-      <EmptyState title="Nothing to review yet">
-        Scan your playlists first.{" "}
-        <button className="text-accent underline" onClick={() => navigate("playlists")}>Go to playlists</button>
-      </EmptyState>
+      <div className="space-y-4">
+        <EmptyState title="Nothing to review yet">
+          Choose your matching rules below, then scan your playlists.{" "}
+          <button className="text-accent underline" onClick={() => navigate("playlists")}>Go to playlists</button>
+        </EmptyState>
+        {analysis && <SensitivityPanel settings={analysis.settings} busy={savingSettings} onSave={saveSettings}
+          onResetIgnored={async () => { await api.resetIgnored(); await load(); }} />}
+      </div>
     );
   }
 
@@ -169,7 +175,7 @@ export function Review() {
           </p>
         </div>
         <Button onClick={() => setShowSettings((v) => !v)} variant={showSettings ? "primary" : "secondary"}>
-          <Icon name="sliders" /> Sensitivity
+          <Icon name="sliders" /> Matching rules
         </Button>
       </div>
 

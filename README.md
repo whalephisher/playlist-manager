@@ -7,8 +7,11 @@ What it does:
 - Scans the playlists you own or collaborate on, caching them locally so unchanged playlists aren't downloaded again.
 - Groups tracks into five classes: exact duplicate, same recording, likely duplicate, alternate version (live, acoustic, remix, sped up, re-recording...) and possibly related (same title by another artist).
 - Each match gets a heuristic 0 to 100 score with plain-language reasons. Thresholds are adjustable in the UI.
+- Browse every track from **Playlists → View tracks**, with search and view-only sorting by title, artist, album, duration, or date added.
+- Move individual entries to a chosen position and explicitly save the move to Spotify. Moves preserve existing entries and added dates; stale playlist snapshots are rejected.
+- Customize duplicate version rules, including acoustic/unplugged/stripped, and add your own version phrases. Defaults continue to classify these as alternates.
 - Review modes: within a playlist, across playlists, alternate versions and similar songs.
-- Removes only what you select, after a preview and explicit confirmation. Every change is backed up first and can be restored.
+- Removes only what you select, after a preview and explicit confirmation. Every cleanup is backed up first and can be restored.
 - Exports backups (JSON/CSV) and removal history (CSV).
 - Demo mode with mock playlists works without any Spotify credentials.
 
@@ -49,8 +52,8 @@ Permissions (scopes) requested at login:
 | --- | --- |
 | `playlist-read-private` | Read your private playlists |
 | `playlist-read-collaborative` | Read collaborative playlists |
-| `playlist-modify-private` | Remove or restore tracks in private playlists |
-| `playlist-modify-public` | Remove or restore tracks in public playlists |
+| `playlist-modify-private` | Remove, restore, or reorder tracks in private playlists |
+| `playlist-modify-public` | Remove, restore, or reorder tracks in public playlists |
 
 ## Configuration
 
@@ -74,6 +77,14 @@ Permissions (scopes) requested at login:
 The first run creates `backend/.venv`, installs Python and npm dependencies, and creates `.env`. Then open **<http://127.0.0.1:5173>** (use `127.0.0.1`, not `localhost`, or the session cookie won't match). Press Ctrl+C to stop both servers.
 
 If you change `.env`, restart `./start.sh`.
+
+## Matching rules and playlist browsing
+
+Open **Review duplicates → Matching rules** to choose which alternate versions should count as likely duplicates. To include acoustic recordings, check **Acoustic / unplugged / stripped**, then **Apply & re-analyze**. Matching still requires a matching title and artist; selected version differences can bypass duration tolerance. Rules are saved per user and apply to future scans and cached analysis.
+
+Custom phrases extend the default version labels. Enter one phrase per line, such as `Campfire take`; it will be recognized in `Song (Campfire take)` or `Song - Campfire take`. Check **Custom phrases below** if those versions should count as duplicates. Otherwise they appear as alternates. Main title words are preserved. You can configure rules before your first scan.
+
+**View tracks** loads the full playlist without requiring a duplicate scan. Search covers song titles, artists, and albums; results are paginated in groups of 100. Sorting affects only the displayed list. **Move** accepts a destination position in the saved playlist, even while viewing sorted or filtered results. **Save move to Spotify** sends the change; demo mode changes only the mock playlist. Refresh if another editor has changed the playlist. Moves clear pending cleanup selections for that playlist because their positions may have changed.
 
 ## Tests
 

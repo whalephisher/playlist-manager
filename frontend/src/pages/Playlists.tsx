@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { PlaylistTracks } from "../components/PlaylistTracks";
 import { api } from "../api";
 import { Artwork, Button, Card, Chip, EmptyState, Icon, Spinner, cx } from "../components/ui";
 import { relativeTime } from "../format";
@@ -7,6 +8,7 @@ import type { Playlist } from "../types";
 
 export function Playlists() {
   const { startScan, scanJob, dataVersion, navigate, setError } = useApp();
+  const [opened, setOpened] = useState<Playlist | null>(null);
   const [items, setItems] = useState<Playlist[] | null>(null);
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -48,6 +50,8 @@ export function Playlists() {
       return next;
     });
 
+  if (opened) return <PlaylistTracks key={opened.id} playlist={opened} onBack={() => setOpened(null)} />;
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
@@ -59,6 +63,7 @@ export function Playlists() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <Button onClick={() => navigate("review")}>Matching rules</Button>
           <Button onClick={() => load(true)} disabled={refreshing || scanning}>
             {refreshing ? <Spinner /> : <Icon name="refresh" />} Refresh list
           </Button>
@@ -101,10 +106,10 @@ export function Playlists() {
           {filtered.map((p) => {
             const locked = p.access_status === "not_owned";
             return (
-              <label
+              <div
                 key={p.id}
                 className={cx(
-                  "flex cursor-pointer items-center gap-4 px-4 py-3 transition-colors hover:bg-raised",
+                  "flex flex-wrap items-center gap-4 px-4 py-3 transition-colors hover:bg-raised",
                   locked && "cursor-default opacity-60",
                 )}
               >
@@ -130,6 +135,7 @@ export function Playlists() {
                     <div className="text-[11px] text-rose-300">Spotify refused access: {p.last_error}</div>
                   )}
                 </div>
+                <Button size="sm" disabled={locked} onClick={() => setOpened(p)}>View tracks</Button>
                 <div className="text-right">
                   {p.duplicate_count !== null ? (
                     p.duplicate_count > 0 ? (
@@ -150,7 +156,7 @@ export function Playlists() {
                     <span className="text-xs text-muted">{locked ? "Not scannable" : "Not scanned"}</span>
                   )}
                 </div>
-              </label>
+              </div>
             );
           })}
         </Card>

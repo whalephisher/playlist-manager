@@ -2,13 +2,14 @@ from __future__ import annotations
 
 import logging
 import time
+import threading
 from typing import Any
 
 import httpx
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from .auth import SESSION_COOKIE, AuthError, AuthService, ReauthRequired, Session
 from .backups import LOCAL_LIMITATION, BackupService
@@ -35,6 +36,12 @@ API_LIMITATIONS = [
     "Refresh tokens expire six months after you authorize the app; you'll need to log in again after that.",
     "Tracks unavailable in your market are still listed and matched, but may be greyed out in Spotify.",
 ]
+
+
+class ReorderRequest(BaseModel):
+    source: int = Field(ge=0, strict=True)
+    destination: int = Field(ge=0, strict=True)
+    snapshot_id: str = Field(min_length=1)
 
 
 class ScanRequest(BaseModel):
@@ -76,6 +83,7 @@ class RestoreRequest(BaseModel):
 class AppServices:
     def __init__(self, cfg: Settings, db: Database, spotify_transport: httpx.BaseTransport | None = None,
                  auth_transport: httpx.BaseTransport | None = None):
+        self.reorder_lock = threading.Lock()
         self.settings = cfg
         self.db = db
         self.auth = AuthService(db, cfg, transport=auth_transport)
@@ -259,9 +267,48 @@ def create_app(cfg: Settings | None = None, db: Database | None = None,
             p["duplicate_count"] = counts.get(p["id"], 0) if p["scanned"] else None
         return {"playlists": items}
 
+    def read_playlist(session: Session, playlist_id: str, client: SpotifyClient) -> dict[str, Any]:
+        uid = session.user_id
+        if not services.library.get_playlist(uid, playlist_id):
+            raise HTTPException(404, "Playlist not found; refresh the playlist list")
+        meta = client.get_playlist_meta(playlist_id)
+        if (meta.get("owner") or {}).get("id") != uid and not meta.get("collaborative"):
+            raise HTTPException(403, "You must own or collaborate on this playlist")
+        snapshot = meta["snapshot_id"]
+        rows = client.get_playlist_items(playlist_id)
+        if client.get_playlist_meta(playlist_id)["snapshot_id"] != snapshot:
+            raise HTTPException(409, "Playlist changed while loading. Refresh and try again.")
+        services.library.store_items(uid, playlist_id, rows, snapshot)
+        services.analysis.invalidate(uid)
+        return {"items": services.library.playlist_rows(uid, playlist_id), "snapshot_id": snapshot}
+
     @app.get("/api/playlists/{playlist_id}/items")
     def playlist_items(playlist_id: str, session: Session = Depends(get_session)) -> dict[str, Any]:
-        return {"items": services.library.playlist_rows(session.user_id, playlist_id)}
+        client = services.client_for(session)
+        try:
+            return read_playlist(session, playlist_id, client)
+        finally:
+            client.close()
+
+    @app.post("/api/playlists/{playlist_id}/reorder")
+    def reorder_playlist(playlist_id: str, body: ReorderRequest,
+                         session: Session = Depends(get_session)) -> dict[str, Any]:
+        with services.reorder_lock:
+            if services.scans.active_job(session.user_id):
+                raise HTTPException(409, "Wait for the scan to finish before moving tracks")
+            client = services.client_for(session)
+            try:
+                current = read_playlist(session, playlist_id, client)
+                if current["snapshot_id"] != body.snapshot_id:
+                    raise HTTPException(409, "Playlist changed. Refresh the tracks before moving them.")
+                if max(body.source, body.destination) >= len(current["items"]):
+                    raise HTTPException(400, "Track position is out of range")
+                if body.source != body.destination:
+                    client.reorder_item(playlist_id, body.source, body.destination, body.snapshot_id)
+                return read_playlist(session, playlist_id, client)
+            finally:
+                services.analysis.invalidate(session.user_id)
+                client.close()
 
     # ------------------------------------------------------------- scans
 
@@ -306,7 +353,10 @@ def create_app(cfg: Settings | None = None, db: Database | None = None,
 
     @app.put("/api/settings")
     def put_settings(body: dict[str, Any], session: Session = Depends(get_session)) -> dict[str, Any]:
-        return services.analysis.save_settings(session.user_id, body).__dict__
+        try:
+            return services.analysis.save_settings(session.user_id, body).__dict__
+        except (ValueError, TypeError) as exc:
+            raise HTTPException(422, str(exc))
 
     @app.post("/api/groups/state")
     def group_state(body: GroupStateRequest, session: Session = Depends(get_session)) -> dict[str, Any]:
