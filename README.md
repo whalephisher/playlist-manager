@@ -99,7 +99,7 @@ These come from the Web API itself (including development-mode rules), not from 
 
 Layout, auth notes, and matching overview: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
-See [CHANGELOG.md](CHANGELOG.md) for version history. Current version: **0.1.0** (pre-tag).
+See [CHANGELOG.md](CHANGELOG.md) for version history. Current version: **0.1.0**.
 
 ## License
 
