@@ -63,7 +63,7 @@ Owned/collaborative playlists only for contents. Removals are by URI (all copies
 
 ## CI
 
-Preferred check locally and in CI: `./start.sh test` (pytest + `tsc`). When a GitHub Actions workflow is present, it should use that same command on Ubuntu with Python 3.12 and Node 22.
+GitHub Actions (`.github/workflows/ci.yml`) runs `./start.sh test` on pushes and PRs to `main` (Ubuntu, Python 3.12, Node 22).
 
 ## License
 
