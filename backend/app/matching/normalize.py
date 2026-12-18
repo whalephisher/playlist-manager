@@ -23,21 +23,31 @@ EDITION_LABELS = {
     "soundtrack", "year", "explicit_label", "clean_label", "original_mix",
 }
 # Labels that describe a materially different recording or arrangement.
+# These appear in Matching rules → "Which versions count as duplicates?"
 VARIANT_LABELS = {
-    "live", "acoustic", "radio_edit", "edit", "extended", "instrumental", "remix",
-    "sped_up", "slowed", "re_recording", "cover", "demo", "acapella", "karaoke",
-    "orchestral", "piano", "reprise", "other_version", "custom_version",
+    "studio", "live", "acoustic", "radio_edit", "edit", "extended", "instrumental", "remix",
+    "sped_up", "slowed", "lofi", "re_recording", "cover", "demo", "acapella", "karaoke",
+    "orchestral", "piano", "electric", "reprise", "alternate_take", "rehearsal", "rough_mix",
+    "cutdown", "tiktok", "spontaneous", "mashup", "medley", "duet", "solo", "quiet",
+    "genre_version", "language_version", "commentary", "incomplete", "breakdown",
+    "other_version", "custom_version",
 }
 
 LABEL_NAMES = {
     "remaster": "Remastered", "deluxe": "Deluxe/expanded edition", "single_version": "Single version",
     "album_version": "Album version", "mono": "Mono", "stereo": "Stereo", "soundtrack": "Soundtrack",
     "year": "Year-labelled release", "explicit_label": "Explicit", "clean_label": "Clean",
-    "original_mix": "Original mix", "live": "Live", "acoustic": "Acoustic", "radio_edit": "Radio edit",
-    "edit": "Edit", "extended": "Extended", "instrumental": "Instrumental", "remix": "Remix",
-    "sped_up": "Sped-up", "slowed": "Slowed", "re_recording": "Re-recorded", "cover": "Cover",
-    "demo": "Demo", "acapella": "A cappella", "karaoke": "Karaoke", "orchestral": "Orchestral",
-    "piano": "Piano", "reprise": "Reprise", "other_version": "Alternate", "custom_version": "Custom version",
+    "original_mix": "Original mix", "studio": "Studio", "live": "Live", "acoustic": "Acoustic",
+    "radio_edit": "Radio edit", "edit": "Edit", "extended": "Extended", "instrumental": "Instrumental",
+    "remix": "Remix", "sped_up": "Sped-up", "slowed": "Slowed", "lofi": "Lo-fi",
+    "re_recording": "Re-recorded", "cover": "Cover", "demo": "Demo", "acapella": "A cappella",
+    "karaoke": "Karaoke", "orchestral": "Orchestral", "piano": "Piano", "electric": "Electric",
+    "reprise": "Reprise", "alternate_take": "Alternate take", "rehearsal": "Rehearsal",
+    "rough_mix": "Rough mix", "cutdown": "Cutdown / short", "tiktok": "TikTok",
+    "spontaneous": "Spontaneous", "mashup": "Mashup", "medley": "Medley", "duet": "Duet",
+    "solo": "Solo", "quiet": "Quiet / soft", "genre_version": "Genre arrangement",
+    "language_version": "Language version", "commentary": "Commentary", "incomplete": "Incomplete",
+    "breakdown": "Breakdown", "other_version": "Other version", "custom_version": "Custom version",
 }
 
 # Ordered: specific patterns first. Applied to accent-stripped lowercase text.
@@ -48,19 +58,47 @@ _LABEL_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     ("single_version", re.compile(r"\bsingle (version|mix)\b|\b7(\"|''| ?inch) (version|mix)\b")),
     ("album_version", re.compile(r"\balbum (version|mix)\b|\blp version\b")),
     ("original_mix", re.compile(r"\boriginal (mix|version)\b")),
+    ("studio", re.compile(r"\bstudio (version|mix|recording|ver)\b|\bstudio\b")),
     ("extended", re.compile(r"\bextended\b|\b12(\"|''| ?inch) (version|mix)\b|\bclub mix\b")),
     ("sped_up", re.compile(r"\bsped up\b|\bspeed up\b|\bspeeded up\b|\bnightcore\b")),
-    ("slowed", re.compile(r"\bslowed\b|\breverb\b|\bchopped\b")),
-    ("live", re.compile(r"\blive\b|\ben vivo\b|\bao vivo\b|\bspotify (sessions?|singles)\b|\bin concert\b")),
+    ("slowed", re.compile(r"\bslowed( down)?\b|\breverb\b|\bchopped\b")),
+    ("lofi", re.compile(r"\blo-?fi\b")),
+    ("live", re.compile(
+        r"\blive\b|\ben vivo\b|\ben directo\b|\bao vivo\b|\bspotify (sessions?|singles)\b|"
+        r"\bin concert\b|\blive (version|ver|recording|audio)\b"
+    )),
     ("acoustic", re.compile(r"\bacoustic\b|\bunplugged\b|\bstripped\b")),
+    ("electric", re.compile(r"\belectric (version|ver|mix)\b")),
     ("instrumental", re.compile(r"\binstrumental\b")),
     ("karaoke", re.compile(r"\bkaraoke\b|\bbacking track\b")),
     ("acapella", re.compile(r"\ba ?cappella\b|\bacapella\b")),
     ("orchestral", re.compile(r"\borchestral\b|\bsymphonic\b")),
-    ("piano", re.compile(r"\bpiano (version|ver)\b")),
+    ("piano", re.compile(r"\bpiano (version|ver|mix)\b")),
     ("demo", re.compile(r"\bdemo\b")),
-    ("cover", re.compile(r"\bcover\b")),
+    ("cover", re.compile(r"\bcover( version|ver)?\b")),
     ("reprise", re.compile(r"\breprise\b")),
+    ("alternate_take", re.compile(r"\balternate takes?\b|\balt\.? takes?\b|\btake [1-9]\d*\b")),
+    ("rehearsal", re.compile(r"\brehearsal\b")),
+    ("rough_mix", re.compile(r"\brough mix\b")),
+    ("cutdown", re.compile(r"\bcut-?downs?\b|\bshort(ened)? (version|edit|mix)\b")),
+    ("tiktok", re.compile(r"\btik\s?toks?\b")),
+    ("spontaneous", re.compile(r"\bspontaneous\b")),
+    ("mashup", re.compile(r"\bmash-?ups?\b")),
+    ("medley", re.compile(r"\bmedleys?\b")),
+    ("duet", re.compile(r"\bduet( version|ver)?\b")),
+    ("solo", re.compile(r"\bsolo (version|ver)\b")),
+    ("quiet", re.compile(r"\b(quiet|soft) (version|ver|mix)\b")),
+    ("genre_version", re.compile(
+        r"\b(pop|rock|folk|jazz|blues|country|gospel|worship|metal|punk|soul|dance|r&b|rnb|"
+        r"hip hop|trap|edm|classical) (version|ver|mix|arrangement)\b"
+    )),
+    ("language_version", re.compile(
+        r"\b(english|spanish|french|german|japanese|korean|portuguese|italian|mandarin|"
+        r"cantonese|latin|hindi) (version|ver)\b"
+    )),
+    ("commentary", re.compile(r"\bcommentary\b")),
+    ("incomplete", re.compile(r"\bincomplete\b")),
+    ("breakdown", re.compile(r"\bbreakdown\b")),
     ("remix", re.compile(r"\bre-?mix(ed)?\b|\brmx\b|\brework\b|\bbootleg\b|\bvip\b|\bflip\b|\bdub\b")),
     ("mono", re.compile(r"\bmono\b")),
     ("stereo", re.compile(r"\bstereo\b")),
@@ -147,10 +185,11 @@ def detect_labels(segment: str) -> set[str]:
         if pattern.search(s):
             labels.add(label)
     if _GENERIC_MIX.search(s) and not labels & {
-        "radio_edit", "single_version", "album_version", "original_mix", "extended", "mono", "stereo", "remix"
+        "radio_edit", "single_version", "album_version", "original_mix", "extended", "mono", "stereo",
+        "remix", "rough_mix", "studio", "quiet", "electric", "piano", "genre_version",
     }:
         labels.add("remix")
-    if _GENERIC_EDIT.search(s) and not labels & {"radio_edit", "single_version"}:
+    if _GENERIC_EDIT.search(s) and not labels & {"radio_edit", "single_version", "cutdown"}:
         labels.add("edit")
     if _GENERIC_VERSION.search(s) and not labels:
         labels.add("other_version")
