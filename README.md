@@ -11,6 +11,8 @@ Local web app for finding and cleaning up duplicate tracks in your Spotify playl
 - Scans playlists you own or collaborate on, caching them locally so unchanged playlists aren't downloaded again
 - Groups tracks into five classes: exact duplicate, same recording, likely duplicate, alternate version (live, acoustic, remix, sped up, re-recording…), and possibly related (same title by another artist)
 - Heuristic 0–100 match scores with plain-language reasons; thresholds adjustable in the UI
+- Matching rules live on the Dashboard next to Scan all, including opt-in version labels (studio, live, acoustic, spontaneous, and more) and custom phrases
+- Browse playlist tracks with field search (`song:`, `artist:`, `album:`), sortable columns, rearrange (drag/drop or up/down) with Save order, and in-view delete
 - Review modes: within a playlist, across playlists, alternate versions, similar songs
 - Removes only what you select, after a preview and explicit confirmation; every change is backed up first and can be restored
 - Exports backups (JSON/CSV) and removal history (CSV)
@@ -47,8 +49,8 @@ Permissions (scopes) requested at login:
 | --- | --- |
 | `playlist-read-private` | Read your private playlists |
 | `playlist-read-collaborative` | Read collaborative playlists |
-| `playlist-modify-private` | Remove or restore tracks in private playlists |
-| `playlist-modify-public` | Remove or restore tracks in public playlists |
+| `playlist-modify-private` | Remove, restore, or reorder tracks in private playlists |
+| `playlist-modify-public` | Remove, restore, or reorder tracks in public playlists |
 
 ## Configuration
 
@@ -92,6 +94,7 @@ These come from the Web API itself (including development-mode rules), not from 
 - **Removal is per track, not per position.** `DELETE /playlists/{id}/items` removes every copy of a URI. To remove just one copy of a repeated track, the app removes all copies and re-adds the ones you keep at their original positions. Re-added copies get a new "date added". The preview tells you when this will happen.
 - **Local files can't be added through the API**, so the app never removes them (it couldn't restore them) and skips them when restoring.
 - **Restored tracks get today's date as "date added".** Original dates can't be written back.
+- **Saving a full playlist reorder** may use Spotify's replace endpoint when every item has a Spotify URI, which can reset "date added". Playlists with local files use position moves instead.
 - **Development mode limits:** the app owner needs Premium, and at most 5 users can be authorized. Quota is shared across your apps, and heavy use can hit `429` rate limits (the app waits and retries, and stops a scan if the wait is too long).
 - **Refresh tokens expire about six months after authorization.** You'll be asked to log in again.
 - **Tracks unavailable in your market** are still listed and matched, but may show greyed out in Spotify.

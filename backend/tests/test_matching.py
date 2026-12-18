@@ -372,3 +372,37 @@ def test_large_library_uses_candidate_filtering():
     n = len(tracks)
     assert result.stats["candidate_pairs"] < n * (n - 1) / 2 / 10
     assert result.stats["elapsed_ms"] < 20000
+
+
+def test_acoustic_opt_in_ignores_duration_but_not_other_version_differences():
+    original = make_track("Golden Horizon", duration_s=200)
+    acoustic = make_track("Golden Horizon - Acoustic", duration_s=270)
+    assert cmp(original, acoustic).classification == MatchClass.ALTERNATE
+    match = cmp(original, acoustic, duplicate_versions=["acoustic"])
+    assert match.classification == MatchClass.LIKELY
+    assert any("your version rules" in reason for reason in match.reasons)
+    live = make_track("Golden Horizon - Live Acoustic", duration_s=270)
+    assert cmp(original, live, duplicate_versions=["acoustic"]).classification == MatchClass.ALTERNATE
+    assert cmp(original, make_track("Another Song - Acoustic"), duplicate_versions=["acoustic"]) is None
+
+
+def test_custom_phrases_participate_in_candidate_generation():
+    tracks = [make_track("Golden Horizon"), make_track("Golden Horizon - Campfire take", duration_s=250)]
+    settings = dict(custom_version_phrases=["campfire take"], duplicate_versions=["custom_version"])
+    gs = groups(entries_for("p1", tracks), "within", **settings)
+    assert len(gs) == 1
+    assert gs[0]["classification"] == MatchClass.LIKELY.value
+    # Custom phrases never strip ordinary words from a song's main title.
+    prepared = Prepared.from_track(make_track("Campfire Take Me Home"), MatchSettings(**settings))
+    assert prepared.title.core == "campfire take me home"
+    assert not prepared.title.variant_labels
+
+
+def test_custom_rules_are_normalized_and_bounded():
+    import pytest
+    settings = MatchSettings.from_dict({"custom_version_phrases": ["  campfire take ", "", "campfire take"],
+                                       "duplicate_versions": ["acoustic", "unknown"]})
+    assert settings.custom_version_phrases == ["campfire take"]
+    assert settings.duplicate_versions == ["acoustic"]
+    with pytest.raises(ValueError):
+        MatchSettings.from_dict({"custom_version_phrases": "not a list"})

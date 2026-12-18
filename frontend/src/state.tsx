@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api } from "./api";
-import type { AuthStatus, Member, Removal, ScanJob } from "./types";
+import type { AuthStatus, Member, PlaylistContents, Removal, ScanJob } from "./types";
 
 export type Page = "dashboard" | "playlists" | "review" | "history";
 
@@ -18,6 +18,10 @@ interface AppState {
   setRemove: (m: Member, remove: boolean) => void;
   setManyRemove: (members: Member[], remove: boolean) => void;
   clearSelection: (playlistIds?: string[]) => void;
+  trackCache: Map<string, PlaylistContents>;
+  getCachedTracks: (playlistId: string) => PlaylistContents | undefined;
+  setCachedTracks: (playlistId: string, contents: PlaylistContents) => void;
+  clearTrackCache: (playlistId?: string) => void;
   refreshAuth: () => Promise<void>;
   error: string | null;
   setError: (e: string | null) => void;
@@ -47,6 +51,7 @@ export function AppProvider({ auth, children, refreshAuth }: {
   const [scanJob, setScanJob] = useState<ScanJob | null>(null);
   const [dataVersion, setDataVersion] = useState(0);
   const [selection, setSelection] = useState<Map<string, Removal>>(new Map());
+  const [trackCache, setTrackCache] = useState<Map<string, PlaylistContents>>(() => new Map());
   const [error, setError] = useState<string | null>(null);
   const pollRef = useRef<number | null>(null);
 
@@ -61,7 +66,30 @@ export function AppProvider({ auth, children, refreshAuth }: {
     setPage(p);
   }, []);
 
-  const bumpData = useCallback(() => setDataVersion((v) => v + 1), []);
+  const clearTrackCache = useCallback((playlistId?: string) => {
+    setTrackCache((prev) => {
+      if (!playlistId) return new Map();
+      if (!prev.has(playlistId)) return prev;
+      const next = new Map(prev);
+      next.delete(playlistId);
+      return next;
+    });
+  }, []);
+
+  const bumpData = useCallback(() => {
+    setTrackCache(new Map());
+    setDataVersion((v) => v + 1);
+  }, []);
+
+  const getCachedTracks = useCallback((playlistId: string) => trackCache.get(playlistId), [trackCache]);
+
+  const setCachedTracks = useCallback((playlistId: string, contents: PlaylistContents) => {
+    setTrackCache((prev) => {
+      const next = new Map(prev);
+      next.set(playlistId, contents);
+      return next;
+    });
+  }, []);
 
   const poll = useCallback(
     (id: string) => {
@@ -166,12 +194,16 @@ export function AppProvider({ auth, children, refreshAuth }: {
       setRemove,
       setManyRemove,
       clearSelection,
+      trackCache,
+      getCachedTracks,
+      setCachedTracks,
+      clearTrackCache,
       refreshAuth,
       error,
       setError,
     }),
     [auth, page, navigate, scanJob, startScan, dataVersion, bumpData, selection, isSelected, setRemove,
-      setManyRemove, clearSelection, refreshAuth, error],
+      setManyRemove, clearSelection, trackCache, getCachedTracks, setCachedTracks, clearTrackCache, refreshAuth, error],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

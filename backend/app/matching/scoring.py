@@ -14,6 +14,7 @@ from rapidfuzz import fuzz
 from ..models import Track
 from .normalize import (
     LABEL_NAMES,
+    VARIANT_LABELS,
     STOPWORDS,
     TitleInfo,
     describe_labels,
@@ -53,13 +54,24 @@ class MatchSettings:
     cross_artist_title_threshold: int = 95
     remaster_is_duplicate: bool = True
     include_cross_artist: bool = True
+    duplicate_versions: list[str] = field(default_factory=list)
+    custom_version_phrases: list[str] = field(default_factory=list)
 
     @classmethod
     def from_dict(cls, data: dict | None) -> "MatchSettings":
         s = cls()
         for k, v in (data or {}).items():
-            if hasattr(s, k) and v is not None:
+            if k in cls.__dataclass_fields__ and k not in ("duplicate_versions", "custom_version_phrases") and v is not None:
                 setattr(s, k, type(getattr(s, k))(v))
+        source = data or {}
+        versions = source.get("duplicate_versions", [])
+        phrases = source.get("custom_version_phrases", [])
+        if not isinstance(versions, list) or not isinstance(phrases, list):
+            raise ValueError("Version rules must be lists")
+        s.duplicate_versions = sorted({v for v in versions if isinstance(v, str) and v in VARIANT_LABELS})
+        if len(phrases) > 50 or any(not isinstance(v, str) or len(v) > 80 for v in phrases):
+            raise ValueError("Use at most 50 custom phrases, each up to 80 characters")
+        s.custom_version_phrases = list(dict.fromkeys(v.strip() for v in phrases if normalize_text(v)))
         s.title_threshold = min(100, max(50, s.title_threshold))
         s.artist_threshold = min(100, max(50, s.artist_threshold))
         s.duration_tolerance_s = min(60, max(0, s.duration_tolerance_s))
@@ -82,8 +94,8 @@ class Prepared:
     album_norm: str
 
     @classmethod
-    def from_track(cls, track: Track) -> "Prepared":
-        title = parse_title(track.name)
+    def from_track(cls, track: Track, settings: MatchSettings | None = None) -> "Prepared":
+        title = parse_title(track.name, tuple(settings.custom_version_phrases) if settings else ())
         names = [normalize_artist(a.name) for a in track.artists if a.name]
         artist_set = frozenset(n for n in names + list(title.featured) if n)
         return cls(
@@ -269,6 +281,9 @@ def compare(a: Prepared, b: Prepared, settings: MatchSettings) -> Match | None:
         if labels_differ:
             diff = (va - vb) | (vb - va)
             reasons.insert(0, f"{_variant_phrase(diff)} version of a matching song")
+            if diff <= set(settings.duplicate_versions):
+                reasons.insert(0, "Counted as a duplicate by your version rules")
+                return Match(MatchClass.LIKELY, _clamp(raw - 5, 70, 85), reasons)
             return Match(MatchClass.ALTERNATE, _clamp(raw - 10, 45, 85), reasons)
 
         edition_diff = a.title.edition_labels ^ b.title.edition_labels

@@ -2,13 +2,14 @@ from __future__ import annotations
 
 import logging
 import time
+import threading
 from typing import Any
 
 import httpx
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from .auth import SESSION_COOKIE, AuthError, AuthService, ReauthRequired, Session
 from .backups import LOCAL_LIMITATION, BackupService
@@ -35,6 +36,23 @@ API_LIMITATIONS = [
     "Refresh tokens expire six months after you authorize the app; you'll need to log in again after that.",
     "Tracks unavailable in your market are still listed and matched, but may be greyed out in Spotify.",
 ]
+
+
+class ReorderRequest(BaseModel):
+    source: int = Field(ge=0, strict=True)
+    destination: int = Field(ge=0, strict=True)
+    snapshot_id: str = Field(min_length=1)
+
+
+class SaveOrderRequest(BaseModel):
+    order: list[int] = Field(min_length=1)
+    snapshot_id: str = Field(min_length=1)
+
+
+class DeleteItemsRequest(BaseModel):
+    positions: list[int] = Field(min_length=1)
+    snapshot_id: str = Field(min_length=1)
+    confirm: bool = False
 
 
 class ScanRequest(BaseModel):
@@ -76,6 +94,7 @@ class RestoreRequest(BaseModel):
 class AppServices:
     def __init__(self, cfg: Settings, db: Database, spotify_transport: httpx.BaseTransport | None = None,
                  auth_transport: httpx.BaseTransport | None = None):
+        self.reorder_lock = threading.Lock()
         self.settings = cfg
         self.db = db
         self.auth = AuthService(db, cfg, transport=auth_transport)
@@ -259,9 +278,158 @@ def create_app(cfg: Settings | None = None, db: Database | None = None,
             p["duplicate_count"] = counts.get(p["id"], 0) if p["scanned"] else None
         return {"playlists": items}
 
+    def read_playlist(
+        session: Session,
+        playlist_id: str,
+        client: SpotifyClient,
+        *,
+        force: bool = False,
+    ) -> dict[str, Any]:
+        """Load playlist items. Uses SQLite when snapshot matches unless force=True.
+
+        Always checks playlist meta (one Spotify request) for access + freshness.
+        Full item download only when cache is missing/stale or refresh is requested.
+        """
+        uid = session.user_id
+        cached = services.library.get_playlist(uid, playlist_id)
+        if not cached:
+            raise HTTPException(404, "Playlist not found; refresh the playlist list")
+        meta = client.get_playlist_meta(playlist_id)
+        if (meta.get("owner") or {}).get("id") != uid and not meta.get("collaborative"):
+            raise HTTPException(403, "You must own or collaborate on this playlist")
+        snapshot = meta["snapshot_id"]
+        if not force and cached.get("items_snapshot_id") == snapshot:
+            return {
+                "items": services.library.playlist_rows(uid, playlist_id),
+                "snapshot_id": snapshot,
+                "from_cache": True,
+            }
+        rows = client.get_playlist_items(playlist_id)
+        if client.get_playlist_meta(playlist_id)["snapshot_id"] != snapshot:
+            raise HTTPException(409, "Playlist changed while loading. Refresh and try again.")
+        services.library.store_items(uid, playlist_id, rows, snapshot)
+        services.analysis.invalidate(uid)
+        return {
+            "items": services.library.playlist_rows(uid, playlist_id),
+            "snapshot_id": snapshot,
+            "from_cache": False,
+        }
+
     @app.get("/api/playlists/{playlist_id}/items")
-    def playlist_items(playlist_id: str, session: Session = Depends(get_session)) -> dict[str, Any]:
-        return {"items": services.library.playlist_rows(session.user_id, playlist_id)}
+    def playlist_items(
+        playlist_id: str,
+        refresh: bool = False,
+        session: Session = Depends(get_session),
+    ) -> dict[str, Any]:
+        client = services.client_for(session)
+        try:
+            return read_playlist(session, playlist_id, client, force=refresh)
+        finally:
+            client.close()
+
+    @app.post("/api/playlists/{playlist_id}/reorder")
+    def reorder_playlist(playlist_id: str, body: ReorderRequest,
+                         session: Session = Depends(get_session)) -> dict[str, Any]:
+        with services.reorder_lock:
+            if services.scans.active_job(session.user_id):
+                raise HTTPException(409, "Wait for the scan to finish before moving tracks")
+            client = services.client_for(session)
+            try:
+                current = read_playlist(session, playlist_id, client)
+                if current["snapshot_id"] != body.snapshot_id:
+                    raise HTTPException(409, "Playlist changed. Refresh the tracks before moving them.")
+                if max(body.source, body.destination) >= len(current["items"]):
+                    raise HTTPException(400, "Track position is out of range")
+                if body.source != body.destination:
+                    client.reorder_item(playlist_id, body.source, body.destination, body.snapshot_id)
+                return read_playlist(session, playlist_id, client, force=True)
+            finally:
+                services.analysis.invalidate(session.user_id)
+                client.close()
+
+    @app.put("/api/playlists/{playlist_id}/order")
+    def save_playlist_order(playlist_id: str, body: SaveOrderRequest,
+                            session: Session = Depends(get_session)) -> dict[str, Any]:
+        """Replace playlist order with a permutation of the current items."""
+        with services.reorder_lock:
+            if services.scans.active_job(session.user_id):
+                raise HTTPException(409, "Wait for the scan to finish before rearranging tracks")
+            client = services.client_for(session)
+            try:
+                current = read_playlist(session, playlist_id, client)
+                if current["snapshot_id"] != body.snapshot_id:
+                    raise HTTPException(409, "Playlist changed. Refresh the tracks before saving order.")
+                items = current["items"]
+                n = len(items)
+                if sorted(body.order) != list(range(n)):
+                    raise HTTPException(400, "Order must be a permutation of every track position")
+                if body.order != list(range(n)):
+                    can_replace = all(
+                        not row.get("is_local")
+                        and row.get("uri")
+                        and str(row["uri"]).startswith(("spotify:track:", "spotify:episode:"))
+                        for row in items
+                    )
+                    if can_replace:
+                        client.replace_items(playlist_id, [items[i]["uri"] for i in body.order])
+                    else:
+                        # Position moves keep local files workable; slower than replace.
+                        working = list(range(n))
+                        snapshot = body.snapshot_id
+                        for i, want in enumerate(body.order):
+                            if working[i] == want:
+                                continue
+                            j = working.index(want)
+                            snapshot = client.reorder_item(playlist_id, j, i, snapshot)
+                            working.insert(i, working.pop(j))
+                return read_playlist(session, playlist_id, client, force=True)
+            finally:
+                services.analysis.invalidate(session.user_id)
+                client.close()
+
+    @app.post("/api/playlists/{playlist_id}/items/delete")
+    def delete_playlist_items(playlist_id: str, body: DeleteItemsRequest,
+                              session: Session = Depends(get_session)) -> dict[str, Any]:
+        """Delete selected positions via the cleanup planner (handles repeated URIs)."""
+        if services.scans.active_job(session.user_id):
+            raise HTTPException(409, "Wait for the scan to finish before deleting tracks")
+        client = services.client_for(session)
+        try:
+            current = read_playlist(session, playlist_id, client)
+            if current["snapshot_id"] != body.snapshot_id:
+                raise HTTPException(409, "Playlist changed. Refresh the tracks before deleting.")
+            items = current["items"]
+            positions = sorted(set(body.positions))
+            if any(p < 0 or p >= len(items) for p in positions):
+                raise HTTPException(400, "Track position is out of range")
+            removals = [
+                Removal(
+                    playlist_id=playlist_id,
+                    position=p,
+                    uri=items[p]["uri"] or "",
+                    added_at=items[p].get("added_at"),
+                )
+                for p in positions
+            ]
+            preview = services.cleanup.preview(session.user_id, client, [r.model_dump() for r in removals])
+            public = {
+                "plan_id": preview["plan_id"],
+                "playlists": preview["playlists"],
+                "total_removals": preview["total_removals"],
+                "has_errors": preview["has_errors"],
+            }
+            if not body.confirm:
+                return public
+            if preview["has_errors"]:
+                raise HTTPException(400, "Can't delete the selected tracks; fix the reported errors and try again.")
+            result = services.cleanup.apply(session.user_id, client, preview["plan_id"])
+            services.analysis.invalidate(session.user_id)
+            refreshed = read_playlist(session, playlist_id, client, force=True)
+            return {**refreshed, "cleanup": result, "preview": public}
+        except CleanupError as exc:
+            raise HTTPException(400, str(exc))
+        finally:
+            client.close()
 
     # ------------------------------------------------------------- scans
 
@@ -306,7 +474,10 @@ def create_app(cfg: Settings | None = None, db: Database | None = None,
 
     @app.put("/api/settings")
     def put_settings(body: dict[str, Any], session: Session = Depends(get_session)) -> dict[str, Any]:
-        return services.analysis.save_settings(session.user_id, body).__dict__
+        try:
+            return services.analysis.save_settings(session.user_id, body).__dict__
+        except (ValueError, TypeError) as exc:
+            raise HTTPException(422, str(exc))
 
     @app.post("/api/groups/state")
     def group_state(body: GroupStateRequest, session: Session = Depends(get_session)) -> dict[str, Any]:
